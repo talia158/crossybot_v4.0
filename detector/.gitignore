@@ -1,0 +1,11 @@
+.venv/
+.cache/
+__pycache__/
+dataset*/
+runs/
+weights/
+*.pt
+*.cache
+*.mp4
+*.avi
+*.onnx
