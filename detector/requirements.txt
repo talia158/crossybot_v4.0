@@ -5,3 +5,4 @@ matplotlib>=3.8
 scipy>=1.11
 polars>=1
 PyYAML>=6
+pyobjc-framework-Cocoa>=10; sys_platform == "darwin"

@@ -67,12 +67,12 @@ python -m pip install -e '.[capture]'
 crossy-collect --avd Small_Phone
 ```
 
-Use `--serial emulator-5554` to select among running emulators and `--package` if package detection is ambiguous. Focus the **Detections** window.
+Use `--serial emulator-5554` to select among running emulators and `--package` if package detection is ambiguous. Control the game directly in the emulator. Focus **Detections** to use these local recording controls. The collector only timestamps arrows pressed in its own window.
 
 | Control | Action |
 | --- | --- |
 | Space | Start a recording or save the current take |
-| Arrow keys | Send D-pad events and log the input time during recording |
+| Arrow keys | Mark a direction and timestamp in the recording without moving the player |
 | Q | Choose whether to save or discard the take |
 | Close window | Save the active take and leave a previously running emulator open |
 | X | Quit and shut down the selected emulator, including a reused one |

@@ -3,8 +3,21 @@
 import subprocess
 import threading
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+
+WIDTH, HEIGHT = 480, 960
+FRAME_SHAPE = (HEIGHT, WIDTH, 3)
+
+
+def prefetch(frames):
+    """Overlap a single inference with display. Never queue a backlog of predictions."""
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="detector") as worker:
+        pending = worker.submit(next, frames, None)
+        while (item := pending.result()) is not None:
+            pending = worker.submit(next, frames, None)
+            yield item
 
 
 def android_frames(serial):
@@ -17,7 +30,7 @@ def android_frames(serial):
         "exec-out",
         "screenrecord",
         "--output-format=h264",
-        "--size=480x960",
+        f"--size={WIDTH}x{HEIGHT}",
         "/dev/stdout",
     ]
     decode = [
@@ -37,7 +50,7 @@ def android_frames(serial):
         "-i",
         "pipe:0",
         "-vf",
-        "scale=480:960",
+        f"scale={WIDTH}:{HEIGHT}",
         "-pix_fmt",
         "bgr24",
         "-f",
@@ -62,7 +75,7 @@ def android_frames(serial):
                         raise TimeoutError("Android screen capture stalled")
                     ready.clear()
                     if latest:
-                        yield np.frombuffer(latest.pop(), np.uint8).reshape(960, 480, 3)
+                        yield np.frombuffer(latest.pop(), np.uint8).reshape(FRAME_SHAPE)
                 if decoder.wait() or source.wait():
                     raise RuntimeError("Android screen capture failed")
             finally:
@@ -77,7 +90,7 @@ def android_frames(serial):
 
 
 def _read(pipe, latest, ready):
-    size = 480 * 960 * 3
+    size = WIDTH * HEIGHT * 3
     while len(data := pipe.read(size)) == size:
         latest.append(data)
         ready.set()

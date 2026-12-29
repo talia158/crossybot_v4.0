@@ -1,11 +1,10 @@
-"""Focus Detections. Space records or saves, arrows move, Q ends a take, X quits."""
+"""Focus Detections. Space records or saves, arrows log local markers, Q ends a take, X quits."""
 
 import argparse
 import math
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from queue import Empty
 
@@ -14,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 from ..character_tracker import detect_player, draw_player
-from .android import FrameStream, connect, launch, send_direction
+from .android import FrameStream, connect, launch
 from .recording import Recording
 
 try:
@@ -60,7 +59,7 @@ def ask_to_save():
     return alert.runModal() == Cocoa.NSAlertFirstButtonReturn
 
 
-def handle_key(event, window, recording, send):
+def handle_key(event, window, recording):
     # Only key-down events delivered to this app's focused viewer.
     if event.window() != window or not window.isKeyWindow() or event.isARepeat():
         return None
@@ -69,9 +68,7 @@ def handle_key(event, window, recording, send):
     if code == 49:  # Space
         recording.toggle(timestamp)
     elif code in ARROWS:
-        direction = ARROWS[code]
-        recording.press(timestamp, direction)
-        send(direction)
+        recording.press(timestamp, ARROWS[code])
     else:
         key = event.charactersIgnoringModifiers().lower()
         if key in ("q", "x"):
@@ -79,7 +76,7 @@ def handle_key(event, window, recording, send):
     return None
 
 
-def pump_events(app, window, recording, send):
+def pump_events(app, window, recording):
     # OpenCV waitKey discards NSEvent timestamps. Process only this
     # application's Cocoa queue, leaving clicks and focus changes to Cocoa.
     while True:
@@ -89,7 +86,7 @@ def pump_events(app, window, recording, send):
         if event is None:
             break
         if event.type() == Cocoa.NSEventTypeKeyDown and event.window() == window:
-            action = handle_key(event, window, recording, send)
+            action = handle_key(event, window, recording)
             if action is not None:
                 return action
         else:
@@ -103,51 +100,45 @@ def collect(stream, recording):
     app = Cocoa.NSApplication.sharedApplication()
     window = next(w for w in app.windows() if w.title() == WINDOW)
     print(__doc__)
-    # Serialize ADB taps without blocking the window or altering key times.
-    with ThreadPoolExecutor(max_workers=1) as worker:
-
-        def send(direction):
-            worker.submit(send_direction, stream.serial, direction)
-
-        while True:
-            with objc.autorelease_pool():
-                action = pump_events(app, window, recording, send)
-                if action is not None:
-                    key, timestamp = action
-                    if key == "close":
-                        return False
-                    if recording.start is not None:
-                        # Keep draining the decoder without buffering video during the prompt.
-                        stream.pause()
-                        try:
-                            recording.finish(timestamp, ask_to_save())
-                        finally:
-                            stream.paused = False
-                    if key == "x":
-                        return True
-                    continue
-                try:
-                    timestamp, raw = stream.frames.get(timeout=0.005)
-                except Empty:
-                    if not stream.reader.is_alive():
-                        raise RuntimeError("Video reader stopped") from None
-                    continue
-                frame = transform_frame(raw)
-                player = detect_player(frame)
-                recording.sample(timestamp, player, frame)
-                if player:
-                    draw_player(frame, player)
-                active = recording.start is not None
-                cv2.putText(
-                    frame,
-                    "REC   Q: finish   X: quit" if active else "Space: record   X: quit",
-                    (10, 28),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.65,
-                    (0, 0, 255) if active else (255, 255, 255),
-                    2,
-                )
-                cv2.imshow(WINDOW, frame)
+    while True:
+        with objc.autorelease_pool():
+            action = pump_events(app, window, recording)
+            if action is not None:
+                key, timestamp = action
+                if key == "close":
+                    return False
+                if recording.start is not None:
+                    # Keep draining the decoder without buffering video during the prompt.
+                    stream.pause()
+                    try:
+                        recording.finish(timestamp, ask_to_save())
+                    finally:
+                        stream.paused = False
+                if key == "x":
+                    return True
+                continue
+            try:
+                timestamp, raw = stream.frames.get(timeout=0.005)
+            except Empty:
+                if not stream.reader.is_alive():
+                    raise RuntimeError("Video reader stopped") from None
+                continue
+            frame = transform_frame(raw)
+            player = detect_player(frame)
+            recording.sample(timestamp, player, frame)
+            if player:
+                draw_player(frame, player)
+            active = recording.start is not None
+            cv2.putText(
+                frame,
+                "REC   Q: finish   X: quit" if active else "Space: record   X: quit",
+                (10, 28),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.65,
+                (0, 0, 255) if active else (255, 255, 255),
+                2,
+            )
+            cv2.imshow(WINDOW, frame)
 
 
 def main():

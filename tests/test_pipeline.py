@@ -6,11 +6,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import numpy as np
 
 from crossybot.analysis import measure
 from crossybot.camera_model import Model
+from crossybot.capture.app import handle_key
 from crossybot.capture.recording import Recording
 from crossybot.demo import DURATION, FPS, generate, trajectory
 from crossybot.replay import RecordingLog, simulate
@@ -50,6 +52,29 @@ class PipelineTests(unittest.TestCase):
 
 
 class RecordingTests(unittest.TestCase):
+    def test_arrows_only_mark_the_recording(self):
+        window = Mock()
+        window.isKeyWindow.return_value = True
+        event = Mock()
+        event.window.return_value = window
+        event.isARepeat.return_value = False
+        take = Recording()
+        take.start = 1_000_000_000
+        take.presses = []
+        with patch("subprocess.Popen") as spawn:
+            for index, code in enumerate((126, 125, 123, 124), start=1):
+                event.keyCode.return_value = code
+                event.timestamp.return_value = 1 + index / 10
+                handle_key(event, window, take)
+            spawn.assert_not_called()
+        self.assertEqual(
+            take.presses,
+            [
+                {"elapsed_ns": i * 100_000_000, "key": direction}
+                for i, direction in enumerate(("up", "down", "left", "right"), start=1)
+            ],
+        )
+
     def test_trim_after_stop_and_preserve_microsecond_order(self):
         with tempfile.TemporaryDirectory() as folder:
             take = Recording(Path(folder))

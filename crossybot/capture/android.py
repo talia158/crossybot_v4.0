@@ -12,7 +12,6 @@ from queue import Empty, Full, Queue
 import numpy as np
 
 WIDTH, HEIGHT = 480, 960
-DPAD = {"up": 19, "down": 20, "left": 21, "right": 22}
 
 
 def emulators():
@@ -78,17 +77,6 @@ def launch(serial, package):
         check=True,
         timeout=10,
     )
-
-
-def send_direction(serial, direction):
-    try:
-        subprocess.run(
-            ["adb", "-s", serial, "shell", "input", "keyevent", str(DPAD[direction])],
-            check=True,
-            timeout=3,
-        )
-    except subprocess.SubprocessError as error:
-        print(f"ADB input failed: {error}", file=sys.stderr)
 
 
 class FrameStream:

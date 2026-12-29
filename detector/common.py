@@ -3,8 +3,17 @@
 import cv2
 import numpy as np
 
-NAMES = ("car", "train", "log")
-COLORS = ((246, 211, 61), (109, 112, 255), (67, 194, 255))
+NAMES = ("car", "log")
+COLORS = ((246, 211, 61), (67, 194, 255))
+
+
+def detection_classes(names):
+    """Return checkpoint IDs in display order, including older three-class weights."""
+    if names == dict(enumerate(NAMES)):
+        return [0, 1]
+    if names == {0: "car", 1: "train", 2: "log"}:
+        return [0, 2]
+    raise ValueError(f"Expected a car/log or car/train/log checkpoint, got {names}")
 
 
 def rectify(frame, *, mask=False):

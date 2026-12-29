@@ -1,4 +1,4 @@
-"""Generate independent training and validation scenes with visible-pixel boxes."""
+"""Generate car and log training and validation scenes with visible-pixel boxes."""
 
 import argparse
 import random
@@ -6,8 +6,15 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from common import COLORS, NAMES, rectify
-from scene import HEIGHT, WIDTH, Scene
+
+if __package__:
+    from .common import COLORS, NAMES, rectify
+    from .scene import HEIGHT, WIDTH, Scene
+else:
+    from common import COLORS, NAMES, rectify
+    from scene import HEIGHT, WIDTH, Scene
+
+CAR, LOG = NAMES.index("car"), NAMES.index("log")
 
 CARS = [
     "police_car",
@@ -44,14 +51,14 @@ def sample(rng):
         elif terrain == "rail":
             scene.place("environment/railroad", (0, 0, z))
             if rng.random() < 0.6:
-                classes.append(1)
+                # Instance 0 keeps trains visible and occluding, without a YOLO label.
                 x = rng.uniform(-12, 3) * direction
                 for part in ("front", "middle", "middle", "back"):
                     scene.place(
                         f"vehicles/train/{part}",
                         (x, 0.4, z + 0.1),
                         2 if direction < 0 else 0,
-                        instance=len(classes),
+                        instance=0,
                     )
                     x += direction * (5 if part == "front" else 4.5)
         else:
@@ -68,7 +75,7 @@ def sample(rng):
                 continue
             x = rng.uniform(-6, -1)
             while x < 6:
-                classes.append(0 if road else 2)
+                classes.append(CAR if road else LOG)
                 if road:
                     scene.place(
                         "vehicles/" + rng.choice(CARS),
@@ -85,7 +92,7 @@ def sample(rng):
                 x += rng.uniform(3.5 if road else 4.2, 7)
 
     # Rectify the completed instance buffer so clipped objects and occlusions
-    # contribute only their visible pixels. All sections of a train share one ID.
+    # contribute only their visible pixels.
     ids = rectify(scene.ids, mask=True)
     boxes = []
     for index, cls in enumerate(classes, start=1):
@@ -133,7 +140,7 @@ def generate(folder, count, seed):
         if not counts.all():
             raise ValueError("Some classes missing. Generate more scenes.")
     (folder / "dataset.yaml").write_text(
-        "train: images/train\nval: images/val\nnames: [car, train, log]\n"
+        f"train: images/train\nval: images/val\nnames: [{', '.join(NAMES)}]\n"
     )
 
 

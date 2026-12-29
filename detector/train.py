@@ -4,6 +4,8 @@ import argparse
 from pathlib import Path
 
 import torch
+import yaml
+from common import NAMES
 from ultralytics import YOLO
 
 
@@ -24,6 +26,12 @@ def main():
         parser.error("Missing dataset. Run python generate.py first.")
     if args.epochs < 1 or args.batch < 1:
         parser.error("Epochs and batch size must be positive.")
+    # Old datasets used class 1 for trains. Never reinterpret those labels as logs.
+    names = yaml.safe_load(args.data.read_text()).get("names")
+    if names != list(NAMES) and names != dict(enumerate(NAMES)):
+        parser.error(
+            "Expected [car, log]. Generate a fresh dataset with generate.py --out dataset_cars_logs."
+        )
     model = YOLO(args.weights)
     model.train(
         data=str(args.data.resolve()),
